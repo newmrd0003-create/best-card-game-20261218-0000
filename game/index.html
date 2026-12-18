@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emberfall Duel — an elemental card duel</title>
+<style>
+  :root{
+    --ink:#fff7e8; --dim:#cdbfa5; --gold:#ffb347; --gold2:#ff7847;
+    --panel:rgba(24,16,34,.82); --line:rgba(255,183,71,.35);
+    --ember:#ff5a3c; --tide:#2fb7ff; --verdant:#43d17c; --storm:#b98cff; --stone:#ffb347;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; user-select:none; -webkit-user-select:none;}
+  html,body{height:100%; overflow:hidden;}
+  body{
+    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif; color:var(--ink);
+    background:
+      radial-gradient(1100px 520px at 50% -12%, #5a2340 0%, transparent 60%),
+      radial-gradient(900px 600px at 88% 112%, #123a4d 0%, transparent 55%),
+      radial-gradient(760px 520px at 6% 108%, #3d1c08 0%, transparent 55%),
+      linear-gradient(180deg,#19102b 0%,#221336 46%,#140d24 100%);
+  }
+  #embers{position:fixed; inset:0; pointer-events:none; z-index:1;}
+  #app{position:relative; z-index:2; height:100vh; max-width:1360px; margin:0 auto; padding:8px 14px 6px;
+       display:grid; grid-template-rows:52px 198px 36px 198px 1fr; gap:6px;}
+  /* ---------- header ---------- */
+  header{display:flex; align-items:center; gap:14px; padding:4px 14px; border:1px solid var(--line);
+         border-radius:14px; background:var(--panel); box-shadow:0 6px 24px rgba(0,0,0,.45);}
+  .logo{font-size:25px; font-weight:900; letter-spacing:2px; white-space:nowrap;
+        background:linear-gradient(90deg,#ffd98a,#ff7847 55%,#ff4d6d); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .logo small{display:block; font-size:9.5px; letter-spacing:4px; color:var(--dim); -webkit-text-fill-color:var(--dim); font-weight:700;}
+  .hstat{text-align:center; min-width:86px;}
+  .hstat b{display:block; font-size:20px; line-height:1;}
+  .hstat span{font-size:9.5px; letter-spacing:2px; color:var(--dim); font-weight:700;}
+  #turnPill{margin-left:auto; padding:7px 16px; border-radius:999px; font-weight:900; letter-spacing:1px; font-size:14px;
+            background:linear-gradient(90deg,#ff7847,#ffb347); color:#2a1200; box-shadow:0 0 18px rgba(255,140,60,.55);}
+  #turnPill.ai{background:linear-gradient(90deg,#4a3a8f,#2fb7ff); color:#eaf6ff; box-shadow:0 0 18px rgba(80,160,255,.5);}
+  .hbtn{background:#2c1d47; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:8px 12px;
+        font:700 13px inherit; cursor:pointer;}
+  .hbtn:hover{background:#3d2863;}
+  /* ---------- zones ---------- */
+  .zone{display:flex; align-items:stretch; gap:12px; min-height:0;}
+  .hero{width:196px; flex:0 0 196px; border:1px solid var(--line); border-radius:16px; background:var(--panel);
+        padding:9px 12px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; position:relative;}
+  .hero.targetable{cursor:pointer; outline:3px solid #ff4d6d; outline-offset:-3px; animation:pulse .8s infinite alternate;}
+  @keyframes pulse{from{box-shadow:0 0 6px rgba(255,77,109,.4);} to{box-shadow:0 0 26px rgba(255,77,109,.95);}}
+  .crest{width:62px; height:62px; border-radius:50%; display:grid; place-items:center; font-size:33px; font-weight:900;
+         border:3px solid var(--gold); box-shadow:0 0 18px rgba(255,183,71,.45), inset 0 0 18px rgba(0,0,0,.55);}
+  .crest.foe{background:radial-gradient(circle at 35% 30%,#7a4dff,#241243 72%);}
+  .crest.you{background:radial-gradient(circle at 35% 30%,#ff9a3c,#5c1503 72%);}
+  .hero h2{font-size:17px; letter-spacing:1px;}
+  .hero .sub{font-size:10.5px; color:var(--dim); letter-spacing:1.5px; font-weight:700;}
+  .life{font-size:24px; font-weight:900;}
+  .life .heart{color:#ff4d6d;}
+  .lifebar{width:150px; height:9px; border-radius:99px; background:#120a20; border:1px solid rgba(255,255,255,.18); overflow:hidden;}
+  .lifebar i{display:block; height:100%; background:linear-gradient(90deg,#ff4d6d,#ffb347); transition:width .45s;}
+  .energy{font-size:15px; font-weight:900; color:#8be0ff; letter-spacing:1px;}
+  .energy .pip{color:#2fb7ff; text-shadow:0 0 8px #2fb7ff;}
+  .energy .pip.off{color:#3a4a63; text-shadow:none;}
+  .board{flex:1; border:1px dashed rgba(255,183,71,.28); border-radius:16px; background:rgba(16,10,28,.55);
+         display:flex; align-items:center; justify-content:center; gap:12px; padding:6px 10px; position:relative;}
+  .board .empty{color:rgba(205,191,165,.5); font-weight:700; letter-spacing:2px; font-size:13px;}
+  .side{width:196px; flex:0 0 196px; border:1px solid var(--line); border-radius:16px; background:var(--panel);
+        padding:9px 12px; display:flex; flex-direction:column; justify-content:center; gap:5px;}
+  .side .row{display:flex; justify-content:space-between; font-size:13px; color:var(--dim); font-weight:700;}
+  .side .row b{color:var(--ink); font-size:15px;}
+  .backs{display:flex; gap:3px; margin:2px 0;}
+  .back{width:26px; height:38px; border-radius:5px; border:2px solid #ffb347;
+        background:repeating-linear-gradient(45deg,#3a1c5e 0 5px,#241243 5px 10px); display:grid; place-items:center;
+        color:#ffb347; font-size:14px; font-weight:900; box-shadow:0 3px 8px rgba(0,0,0,.5);}
+  /* ---------- cards ---------- */
+  .card{position:relative; border-radius:13px; padding:6px 7px 5px; color:#fff; flex:0 0 auto;
+        border:3px solid rgba(255,255,255,.85); box-shadow:0 10px 22px rgba(0,0,0,.55), inset 0 0 0 2px rgba(0,0,0,.35);
+        display:flex; flex-direction:column; transition:transform .16s, box-shadow .16s;}
+  .card.hand{width:158px; height:228px;}
+  .card.boardc{width:130px; height:186px;}
+  .card.el-ember{background:linear-gradient(165deg,#8f1d05,#c93a12 45%,#5c1503);}
+  .card.el-tide{background:linear-gradient(165deg,#063a63,#0d6fb8 45%,#04263f);}
+  .card.el-verdant{background:linear-gradient(165deg,#0c4d2a,#1d9455 45%,#06331a);}
+  .card.el-storm{background:linear-gradient(165deg,#3a1c7a,#6d3fd4 45%,#22104d);}
+  .card.el-stone{background:linear-gradient(165deg,#6e4305,#b87a14 45%,#472b02);}
+  .card .cost{position:absolute; top:-9px; left:-9px; width:36px; height:36px; border-radius:50%; z-index:3;
+              background:radial-gradient(circle at 35% 30%,#bdeaff,#1d8fe0 60%,#0a4d80); border:3px solid #eaf6ff;
+              display:grid; place-items:center; font-size:19px; font-weight:900; text-shadow:0 1px 2px #000;
+              box-shadow:0 4px 10px rgba(0,0,0,.55);}
+  .card .cname{font-size:14.5px; font-weight:900; line-height:1.05; text-align:center; padding:1px 0 4px 30px;
+               text-shadow:0 1px 3px rgba(0,0,0,.8); min-height:31px; display:grid; place-items:center;}
+  .card.boardc .cname{font-size:12px; min-height:27px; padding-left:28px;}
+  .art{border-radius:9px; border:2px solid rgba(255,255,255,.65); overflow:hidden; position:relative; flex:0 0 auto;}
+  .card.hand .art{height:82px;} .card.boardc .art{height:56px;}
+  .art svg{display:block; width:100%; height:100%;}
+  .suit{position:absolute; right:4px; top:3px; font-size:17px; font-weight:900; text-shadow:0 1px 4px #000; z-index:2;}
+  .ctype{text-align:center; font-size:10px; font-weight:900; letter-spacing:2px; padding:3px 0 1px; color:#ffe9c4;}
+  .ctext{flex:1; font-size:11.5px; line-height:1.25; text-align:center; color:#fff3dd; padding:1px 3px;
+         display:grid; place-items:center; text-shadow:0 1px 2px rgba(0,0,0,.7);}
+  .card.boardc .ctext{font-size:10.5px;}
+  .stats{display:flex; justify-content:space-between; align-items:flex-end;}
+  .stat{width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-size:19px; font-weight:900;
+        border:3px solid #fff; text-shadow:0 1px 2px #000; box-shadow:0 3px 8px rgba(0,0,0,.5);}
+  .card.boardc .stat{width:33px; height:33px; font-size:17px;}
+  .stat.atk{background:radial-gradient(circle at 35% 30%,#ffd98a,#e08a00 65%,#8a5200);}
+  .stat.hp{background:radial-gradient(circle at 35% 30%,#ff9db1,#e0234e 65%,#7d0f2c);}
+  .stat.hp.hurt{background:radial-gradient(circle at 35% 30%,#fff,#ff4d6d 55%,#7d0f2c); color:#5c0216;}
+  .kw{font-size:9.5px; font-weight:900; letter-spacing:1px; text-align:center; color:#ffe9c4;}
+  .card.affordable{cursor:pointer;}
+  .card.hand.affordable:hover{transform:translateY(-16px) scale(1.045); z-index:5;
+        box-shadow:0 22px 34px rgba(0,0,0,.65),0 0 22px rgba(255,183,71,.75);}
+  .card.unaffordable{filter:grayscale(.55) brightness(.72);}
+  .card.selected{outline:4px solid #ffd98a; outline-offset:2px; transform:translateY(-14px) scale(1.04); z-index:6;
+        box-shadow:0 22px 34px rgba(0,0,0,.65),0 0 28px rgba(255,217,138,.95);}
+  .card.ready{cursor:pointer; box-shadow:0 10px 22px rgba(0,0,0,.55),0 0 16px rgba(120,255,170,.75);}
+  .card.ready:hover{transform:translateY(-6px);}
+  .card.spent{filter:brightness(.68) saturate(.6);}
+  .card.targetable{cursor:pointer; outline:3px solid #ff4d6d; outline-offset:2px; animation:pulse .8s infinite alternate;}
+  .card.lunge{animation:lunge .38s ease;}
+  @keyframes lunge{35%{transform:translateY(var(--ly,-26px)) scale(1.09) rotate(-2deg);}}
+  .card.pop{animation:pop .35s ease;}
+  @keyframes pop{0%{transform:scale(.6) translateY(24px); opacity:0;} 70%{transform:scale(1.07);} 100%{transform:scale(1);}}
+  .card.shake{animation:shake .4s ease;}
+  @keyframes shake{20%{transform:translateX(-6px);}45%{transform:translateX(6px);}70%{transform:translateX(-4px);}90%{transform:translateX(3px);}}
+  /* ---------- mid strip / hand ---------- */
+  #mid{display:flex; align-items:center; gap:12px; padding:2px 14px; border-radius:12px;
+       background:rgba(24,16,34,.7); border:1px solid rgba(255,183,71,.22); font-size:14px;}
+  #hint{font-weight:800; color:#ffd98a; white-space:nowrap;}
+  #log{flex:1; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:right;}
+  #handZone{align-items:center;}
+  #hand{flex:1; display:flex; justify-content:center; align-items:flex-end; gap:10px; padding:14px 6px 2px; min-height:0;}
+  #endBtn{width:100%; padding:15px 6px; border:none; border-radius:14px; cursor:pointer; font:900 19px inherit; letter-spacing:1px;
+          background:linear-gradient(180deg,#ffc46b,#ff7847); color:#2a1200; box-shadow:0 8px 22px rgba(255,120,60,.45);}
+  #endBtn:hover:not(:disabled){filter:brightness(1.09);}
+  #endBtn:disabled{filter:grayscale(.7) brightness(.6); cursor:default; box-shadow:none;}
+  .keys{font-size:10.5px; color:var(--dim); line-height:1.6; text-align:center; white-space:nowrap;}
+  .keys b{color:var(--ink); background:#2c1d47; border:1px solid var(--line); border-radius:5px; padding:0 5px;}
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed; inset:0; z-index:20; display:grid; place-items:center;
+           background:radial-gradient(900px 560px at 50% 42%, rgba(60,24,60,.55), rgba(8,4,18,.88) 75%);}
+  .overlay.hidden{display:none;}
+  .panel{text-align:center; max-width:860px; padding:26px 44px 30px; border-radius:24px;
+         background:linear-gradient(180deg,rgba(43,24,66,.96),rgba(22,13,38,.97));
+         border:2px solid var(--line); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 44px rgba(255,120,60,.25);}
+  .panel h1{font-size:56px; font-weight:900; letter-spacing:3px; line-height:1.02;
+            background:linear-gradient(90deg,#ffd98a,#ff7847 55%,#ff4d6d); -webkit-background-clip:text; background-clip:text; color:transparent;}
+  .panel h1.win{background:linear-gradient(90deg,#b6ffce,#43d17c 55%,#2fb7ff); -webkit-background-clip:text; background-clip:text;}
+  .panel h1.loss{background:linear-gradient(90deg,#c9b8ff,#6d3fd4 60%,#ff4d6d); -webkit-background-clip:text; background-clip:text;}
+  .panel .tag{font-size:17px; color:var(--dim); font-weight:700; letter-spacing:1px; margin:6px 0 4px;}
+  .fan{display:flex; justify-content:center; gap:14px; margin:12px 0 20px;}
+  .fan .card{width:132px; height:206px;}
+  .fan .card:nth-child(1){transform:rotate(-7deg) translateY(8px);}
+  .fan .card:nth-child(3){transform:rotate(7deg) translateY(8px);}
+  .fan .art{height:58px;}
+  .how{display:flex; gap:10px; justify-content:center; margin:6px 0 4px; flex-wrap:wrap;}
+  .how div{background:rgba(255,255,255,.06); border:1px solid rgba(255,183,71,.25); border-radius:12px;
+           padding:8px 13px; font-size:13.5px; font-weight:700; color:#ffe9c4; max-width:245px; line-height:1.4;}
+  .bigbtn{margin-top:18px; padding:16px 54px; border:none; border-radius:16px; cursor:pointer;
+          font:900 23px inherit; letter-spacing:2px; color:#2a1200;
+          background:linear-gradient(180deg,#ffc46b,#ff7847); box-shadow:0 12px 30px rgba(255,120,60,.55);}
+  .bigbtn:hover{filter:brightness(1.1); transform:translateY(-2px);}
+  .finalstats{display:flex; gap:12px; justify-content:center; margin-top:16px;}
+  .finalstats div{background:rgba(255,255,255,.06); border:1px solid rgba(255,183,71,.3); border-radius:14px; padding:10px 20px;}
+  .finalstats b{display:block; font-size:30px;}
+  .finalstats span{font-size:10px; letter-spacing:2px; color:var(--dim); font-weight:800;}
+  #floaters{position:fixed; inset:0; pointer-events:none; z-index:15;}
+  .floater{position:absolute; font-size:30px; font-weight:900; text-shadow:0 2px 6px #000; animation:floatUp 1.05s ease forwards;}
+  @keyframes floatUp{to{transform:translateY(-64px); opacity:0;}}
+  #banner{position:fixed; left:50%; top:44%; transform:translate(-50%,-50%); z-index:14; pointer-events:none;
+          font-size:46px; font-weight:900; letter-spacing:4px; color:#ffd98a; text-shadow:0 4px 22px #000,0 0 34px rgba(255,140,60,.8);
+          opacity:0; transition:opacity .25s;}
+  #banner.show{opacity:1;}
+  #status{position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+</style>
+</head>
+<body>
+<canvas id="embers"></canvas>
+<div id="app">
+  <header>
+    <div class="logo">EMBERFALL DUEL<small>ELEMENTAL CARD DUEL</small></div>
+    <div class="hstat"><b id="hRound">1</b><span>ROUND</span></div>
+    <div class="hstat"><b id="hScore">0</b><span>SCORE</span></div>
+    <div class="hstat"><b id="hAdv">▲&gt;◆</b><span>ELEMENT EDGE +1</span></div>
+    <div id="turnPill">YOUR TURN</div>
+    <button class="hbtn" id="helpBtn" title="How to play (H)">? Help</button>
+    <button class="hbtn" id="soundBtn" title="Sound (M)">♪ On</button>
+    <button class="hbtn" id="newBtn" title="New duel">↻ New</button>
+  </header>
+
+  <section class="zone">
+    <div class="hero" id="foeHero"></div>
+    <div class="board" id="foeBoard"></div>
+    <div class="side" id="foeSide"></div>
+  </section>
+
+  <div id="mid"><span id="hint">Welcome to the duel.</span><span id="log"></span></div>
+
+  <section class="zone">
+    <div class="hero" id="youHero"></div>
+    <div class="board" id="youBoard"></div>
+    <div class="side">
+      <button id="endBtn">END TURN ▸</button>
+      <div class="keys"><b>1–7</b> play card · <b>Space</b> end turn<br><b>Esc</b> cancel · <b>H</b> help · <b>M</b> sound</div>
+    </div>
+  </section>
+
+  <section class="zone" id="handZone">
+    <div class="side" id="youSide" style="align-self:center;"></div>
+    <div id="hand"></div>
+    <div class="side" style="align-self:center;">
+      <div class="row"><span>▲ Ember beats</span><b>◆ Verdant</b></div>
+      <div class="row"><span>◆ Verdant beats</span><b>● Tide</b></div>
+      <div class="row"><span>● Tide beats</span><b>▲ Ember</b></div>
+      <div class="row"><span>✦ Storm beats</span><b>⬟ Stone</b></div>
+      <div class="row"><span>⬟ Stone beats</span><b>✦ Storm</b></div>
+      <div class="row"><span>Edge =</span><b>+1 damage</b></div>
+    </div>
+  </section>
+</div>
+
+<div id="banner"></div>
+<div id="floaters"></div>
+<div class="overlay" id="overlay"></div>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+"use strict";
+/* ================= Emberfall Duel — an original elemental card duel =================
+   You vs the Ash Warden. 30 life each, growing energy, a hand of creature and
+   spell cards across five elements. Play creatures, trade blows, break through
+   Guards, and burn the Warden down before he does the same to you. */
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const SHOT=params.get("shot")||"";
+let seed=(parseInt(params.get("seed")||"0",10)|| (Date.now()%2147483647))>>>0;
+function rng(){ seed=(seed*1664525+1013904223)>>>0; return seed/4294967296; }
+function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(rng()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+const sleep=ms=>new Promise(r=>setTimeout(r,SHOT?0:ms));
+
+const EL={
+  ember:{suit:"▲",name:"EMBER", sky:["#ffb347","#c93a12","#3d0d02"]},
+  tide:{suit:"●",name:"TIDE", sky:["#8be0ff","#0d6fb8","#03263f"]},
+  verdant:{suit:"◆",name:"VERDANT", sky:["#b6ffce","#1d9455","#04331a"]},
+  storm:{suit:"✦",name:"STORM", sky:["#e3ccff","#6d3fd4","#1c0b45"]},
+  stone:{suit:"⬟",name:"STONE", sky:["#ffe1a8","#b87a14","#3d2402"]},
+};
+const BEATS={ember:"verdant",verdant:"tide",tide:"ember",storm:"stone",stone:"storm"};
+/* id, name, element, cost, atk, hp, kind, keywords, text, fx, art-shape */
+const POOL=[
+ ["imp","Cinder Imp","ember",1,2,1,"creature",["RUSH"],"Rush — attacks the turn it lands.",null,"imp"],
+ ["drake","Ashwing Drake","ember",4,4,3,"creature",[],"Wings of cinder, temper of coal.",null,"drake"],
+ ["golem","Magma Golem","ember",6,6,7,"creature",["GUARD"],"Guard — foes must attack it first.",null,"golem"],
+ ["bolt","Ember Bolt","ember",2,0,0,"spell",[],"Deal 3 damage to any target.",{dmg:3},"bolt"],
+ ["phoenix","Sunfall Phoenix","ember",7,7,6,"creature",["RUSH"],"Rush. It falls burning, rises brighter.",null,"phoenix"],
+ ["sprite","Reef Sprite","tide",1,1,3,"creature",[],"Small, slippery, strangely brave.",null,"sprite"],
+ ["serpent","Tide Serpent","tide",5,5,6,"creature",[],"The deep sends its regards.",null,"serpent"],
+ ["caller","Wavecaller","tide",3,3,4,"creature",[],"On play: draw a card.",{draw:1},"caller"],
+ ["rain","Healing Rain","tide",2,0,0,"spell",[],"Restore 5 life to your hero.",{heal:5},"rain"],
+ ["cub","Thorn Cub","verdant",2,2,3,"creature",["GUARD"],"Guard — foes must attack it first.",null,"cub"],
+ ["treant","Elder Treant","verdant",7,5,10,"creature",["GUARD"],"Guard. Older than the mountain.",null,"treant"],
+ ["lash","Vine Lash","verdant",1,0,0,"spell",[],"Deal 2 damage to any target.",{dmg:2},"lash"],
+ ["runner","Spark Runner","storm",2,3,1,"creature",["RUSH"],"Rush — attacks the turn it lands.",null,"runner"],
+ ["roc","Tempest Roc","storm",5,6,4,"creature",[],"Thunder wears feathers here.",null,"roc"],
+ ["nova","Arc Nova","storm",3,0,0,"spell",[],"Deal 4 damage to any target.",{dmg:4},"nova"],
+ ["knight","Pebble Knight","stone",2,1,5,"creature",["GUARD"],"Guard — foes must attack it first.",null,"knight"],
+ ["titan","Granite Titan","stone",8,8,9,"creature",[],"It does not hurry. It arrives.",null,"titan"],
+ ["oracle","Crystal Oracle","stone",3,2,4,"creature",[],"On play: draw a card.",{draw:1},"oracle"],
+ ["wisp","Gale Wisp","storm",1,2,2,"creature",[],"A laugh on the wind.",null,"wisp"],
+ ["turtle","Basalt Turtle","stone",4,3,6,"creature",["GUARD"],"Guard — foes must attack it first.",null,"turtle"],
+].map(a=>({id:a[0],name:a[1],el:a[2],cost:a[3],atk:a[4],hp:a[5],kind:a[6],kw:a[7],text:a[8],fx:a[9],shape:a[10]}));
+const byId=id=>POOL.find(c=>c.id===id);
+let uidSeq=1;
+function inst(def){ return {uid:uidSeq++,def,atk:def.atk,hp:def.hp,maxHp:def.hp,ready:false,pop:false}; }
+function buildDeck(){ const d=[]; for(const c of POOL){ d.push(inst(c)); d.push(inst(c)); } return shuffle(d); }
+
+/* Original abstract card art: layered sky, sun/moon disc, peaks and a bold glyph
+   creature silhouette per shape, drawn as inline SVG (no external assets). */
+function artSVG(def){
+  const [hi,mid,lo]=EL[def.el].sky, s=def.shape;
+  const glyph={imp:"♟",drake:"♞",golem:"♜",bolt:"⚡",phoenix:"☀",sprite:"♝",serpent:"∿",
+    caller:"♝",rain:"☂",cub:"♟",treant:"♜",lash:"❧",runner:"♞",roc:"♞",nova:"✸",
+    knight:"♞",titan:"♜",oracle:"◆",wisp:"✦",turtle:"⬟"}[s]||EL[def.el].suit;
+  const gid="g"+def.id;
+  return `<svg viewBox="0 0 160 100" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${hi}"/><stop offset=".55" stop-color="${mid}"/><stop offset="1" stop-color="${lo}"/>
+    </linearGradient></defs>
+    <rect width="160" height="100" fill="url(#${gid})"/>
+    <circle cx="122" cy="26" r="17" fill="rgba(255,255,255,.75)"/>
+    <circle cx="122" cy="26" r="26" fill="rgba(255,255,255,.18)"/>
+    <polygon points="0,100 42,44 78,100" fill="rgba(0,0,0,.34)"/>
+    <polygon points="52,100 104,32 160,100" fill="rgba(0,0,0,.46)"/>
+    <polygon points="0,100 26,66 58,100" fill="rgba(0,0,0,.55)"/>
+    <text x="80" y="82" font-size="62" font-weight="900" text-anchor="middle"
+      fill="rgba(255,255,255,.94)" stroke="rgba(0,0,0,.45)" stroke-width="1.6">${glyph}</text>
+  </svg>`;
+}
+
+/* ================= state ================= */
+let G=null;
+function newGame(){
+  uidSeq=1;
+  G={screen:"title",turn:"you",round:1,busy:false,winner:null,
+     youLife:30,foeLife:30,energy:1,maxEnergy:1,foeEnergy:1,foeMaxEnergy:1,
+     hand:[],foeHand:[],board:[],foeBoard:[],deck:buildDeck(),foeDeck:buildDeck(),
+     selHand:null,selBoard:null,score:0,log:[],hint:"",stats:{dealt:0,kills:0,played:0}};
+  for(let i=0;i<5;i++){ G.hand.push(G.deck.pop()); G.foeHand.push(G.foeDeck.pop()); }
+  say("The Ash Warden shuffles a deck of embers…");
+}
+function say(m){ G.log.unshift(m); G.log=G.log.slice(0,3); }
+function setHint(m){ G.hint=m; $("status").textContent=m; }
+
+/* ================= sound (synth, no assets) ================= */
+let audio=null, muted=false;
+function beep(f,d=.12,type="triangle",v=.16){
+  if(muted) return;
+  try{
+    audio=audio||new (window.AudioContext||window.webkitAudioContext)();
+    const o=audio.createOscillator(),g=audio.createGain();
+    o.type=type; o.frequency.value=f;
+    g.gain.setValueAtTime(v,audio.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+d);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime+d);
+  }catch(e){}
+}
+const sfx={play:()=>{beep(392,.1);setTimeout(()=>beep(587,.14),70);},
+  hit:()=>beep(140,.18,"sawtooth",.2), hurt:()=>beep(220,.2,"square",.14),
+  heal:()=>{beep(523,.12);setTimeout(()=>beep(784,.18),90);},
+  turn:()=>beep(330,.1), win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22),i*130)),
+  lose:()=>[392,330,262,196].forEach((f,i)=>setTimeout(()=>beep(f,.26),i*150))};
+
+/* ================= rendering ================= */
+function cardHTML(c,mode,extra=""){
+  const d=c.def, el=EL[d.el];
+  const stats=d.kind==="creature"
+    ? `<div class="stats"><div class="stat atk" title="Attack">⚔${c.atk}</div>
+         <div class="kw">${d.kw.join(" · ")}</div>
+         <div class="stat hp${c.hp<c.maxHp?" hurt":""}" title="Health">♥${c.hp}</div></div>`
+    : `<div class="stats"><div class="kw" style="flex:1">✦ SPELL ✦</div></div>`;
+  return `<div class="card el-${d.el} ${mode} ${extra}" data-uid="${c.uid}" title="${d.name} — ${d.text}">
+    <div class="cost" title="Energy cost">${d.cost}</div>
+    <div class="cname">${d.name}</div>
+    <div class="art">${artSVG(d)}<span class="suit">${el.suit}</span></div>
+    <div class="ctype">${el.suit} ${el.name} ${d.kind.toUpperCase()}</div>
+    <div class="ctext">${d.text}</div>${stats}</div>`;
+}
+function heroHTML(who){
+  const foe=who==="foe", life=foe?G.foeLife:G.youLife;
+  const energy=foe?G.foeEnergy:G.energy, maxE=foe?G.foeMaxEnergy:G.maxEnergy;
+  let pips=""; for(let i=0;i<maxE;i++) pips+=`<span class="pip${i<energy?"":" off"}">◆</span>`;
+  const targetable=!foe?false:(G.selBoard!==null||(G.selHand!==null&&selSpell()))&&!guardsUp()&&G.turn==="you"&&!G.busy;
+  return `<div class="crest ${foe?"foe":"you"}">${foe?"♜":"♞"}</div>
+    <h2>${foe?"ASH WARDEN":"YOU"}</h2><div class="sub">${foe?"KEEPER OF EMBERS":"EMBER DUELIST"}</div>
+    <div class="life"><span class="heart">♥</span> ${Math.max(0,life)} <small style="color:var(--dim);font-size:13px">/ 30</small></div>
+    <div class="lifebar"><i style="width:${Math.max(0,life)/30*100}%"></i></div>
+    <div class="energy" title="Energy">${pips} ${energy}/${maxE}</div>`;
+}
+function selSpell(){ const c=G.hand.find(x=>x.uid===G.selHand); return c&&c.def.kind==="spell"&&c.def.fx&&c.def.fx.dmg?c:null; }
+function guardsUp(){ return G.foeBoard.some(c=>c.def.kw.includes("GUARD")); }
+function render(){
+  $("hRound").textContent=G.round; $("hScore").textContent=G.score;
+  $("turnPill").textContent=G.screen==="over"?(G.winner==="you"?"VICTORY":"DEFEAT")
+    :G.turn==="you"?"⚔ YOUR TURN":"♜ WARDEN'S TURN";
+  $("turnPill").className=G.turn==="you"?"":"ai"; $("turnPill").id="turnPill";
+  $("foeHero").innerHTML=heroHTML("foe"); $("youHero").innerHTML=heroHTML("you");
+  $("foeHero").classList.toggle("targetable",
+    G.turn==="you"&&!G.busy&&(G.selBoard!==null||!!selSpell())&&!guardsUp());
+  const foeTargeting=G.turn==="you"&&!G.busy&&(G.selBoard!==null||!!selSpell());
+  $("foeBoard").innerHTML=G.foeBoard.length?G.foeBoard.map(c=>{
+      const canHit=foeTargeting&&(!guardsUp()||c.def.kw.includes("GUARD")||!!selSpell());
+      return cardHTML(c,"boardc",(canHit?"targetable ":"")+(c.pop?"pop":""));
+    }).join(""):`<div class="empty">— WARDEN'S BOARD —</div>`;
+  $("youBoard").innerHTML=G.board.length?G.board.map(c=>{
+      const ready=G.turn==="you"&&!G.busy&&c.ready&&c.atk>0;
+      return cardHTML(c,"boardc",(ready?"ready ":"")+(G.selBoard===c.uid?"selected ":"")
+        +(!c.ready&&G.turn==="you"?"spent ":"")+(c.pop?"pop":""));
+    }).join(""):`<div class="empty">— YOUR BOARD · PLAY A CREATURE FROM YOUR HAND —</div>`;
+  $("hand").innerHTML=G.hand.map(c=>{
+      const afford=G.turn==="you"&&!G.busy&&c.def.cost<=G.energy
+        &&(c.def.kind==="spell"||G.board.length<5);
+      return cardHTML(c,"hand",(afford?"affordable ":"unaffordable ")
+        +(G.selHand===c.uid?"selected":""));
+    }).join("")||`<div class="empty" style="color:var(--dim);font-weight:700">Hand empty — end turn to draw.</div>`;
+  const backs=G.foeHand.map(()=>`<div class="back">▲</div>`).join("");
+  $("foeSide").innerHTML=`<div class="row"><span>Warden's hand</span><b>${G.foeHand.length} cards</b></div>
+    <div class="backs">${backs||'<span style="color:var(--dim)">empty</span>'}</div>
+    <div class="row"><span>Deck</span><b>${G.foeDeck.length}</b></div>
+    <div class="row"><span>Guard up?</span><b>${guardsUp()?"🛡 YES":"no"}</b></div>`;
+  $("youSide").innerHTML=`<div class="row"><span>Your hand</span><b>${G.hand.length} / 7</b></div>
+    <div class="row"><span>Your deck</span><b>${G.deck.length}</b></div>
+    <div class="row"><span>Creatures</span><b>${G.board.length} / 5</b></div>
+    <div class="row"><span>Damage dealt</span><b>${G.stats.dealt}</b></div>`;
+  $("hint").textContent=G.hint||defaultHint();
+  $("log").textContent=G.log[0]||"";
+  $("endBtn").disabled=!(G.screen==="play"&&G.turn==="you"&&!G.busy);
+  G.board.concat(G.foeBoard).forEach(c=>c.pop=false);
+}
+function defaultHint(){
+  if(G.screen==="title") return "Press Start Duel — or hit Enter.";
+  if(G.screen==="over") return G.winner==="you"?"The embers bow to you.":"The Warden keeps his throne… this time.";
+  if(G.turn==="ai") return "The Ash Warden is thinking…";
+  if(selSpell()) return `Choose a target for ${selSpell().def.name} — a creature or the Warden.`;
+  if(G.selBoard!==null) return guardsUp()?"A Guard blocks the way — attack the Guard!"
+    :"Choose a target — an enemy creature, or the Warden himself.";
+  const playable=G.hand.some(c=>c.def.cost<=G.energy&&(c.def.kind==="spell"||G.board.length<5));
+  const ready=G.board.some(c=>c.ready&&c.atk>0);
+  if(ready&&playable) return "Play a card, or click a glowing creature to attack.";
+  if(ready) return "Click a glowing creature to attack, then pick its target.";
+  if(playable) return "Click a card in your hand to play it.";
+  return "Nothing left to do — End Turn (Space).";
+}
+function banner(t){ const b=$("banner"); b.textContent=t; b.classList.add("show");
+  setTimeout(()=>b.classList.remove("show"),SHOT?0:950); }
+function floater(anchorEl,text,color){
+  if(!anchorEl) return; const r=anchorEl.getBoundingClientRect();
+  const f=document.createElement("div"); f.className="floater"; f.textContent=text; f.style.color=color;
+  f.style.left=(r.left+r.width/2-18)+"px"; f.style.top=(r.top+8)+"px";
+  $("floaters").appendChild(f); setTimeout(()=>f.remove(),1100);
+}
+const cardEl=uid=>document.querySelector(`.card[data-uid="${uid}"]`);
+
+/* ================= rules ================= */
+function draw(who,n=1){
+  for(let i=0;i<n;i++){
+    const deck=who==="you"?G.deck:G.foeDeck, hand=who==="you"?G.hand:G.foeHand;
+    if(!deck.length){ damageHero(who,2,"fatigue"); continue; }
+    const c=deck.pop();
+    if(hand.length>=7){ say(`${who==="you"?"Your":"Warden's"} hand was full — ${c.def.name} burned away.`); }
+    else hand.push(c);
+  }
+}
+function damageHero(who,amount,src){
+  if(who==="you"){ G.youLife-=amount; floater($("youHero"),"-"+amount,"#ff8fa8"); }
+  else{ G.foeLife-=amount; G.score+=amount*10; G.stats.dealt+=amount;
+        floater($("foeHero"),"-"+amount,"#ffd98a"); }
+  if(src) say(`${src} hits ${who==="you"?"you":"the Warden"} for ${amount}.`);
+  checkEnd();
+}
+function checkEnd(){
+  if(G.screen!=="play") return;
+  if(G.foeLife<=0||G.youLife<=0){
+    G.winner=G.foeLife<=0?"you":"foe"; G.screen="over"; G.busy=false;
+    if(G.winner==="you"){ G.score+=200+Math.max(0,G.youLife)*20; sfx.win(); }
+    else sfx.lose();
+    render(); showEnd();
+  }
+}
+function killCheck(){
+  for(const side of ["board","foeBoard"]){
+    const dead=G[side].filter(c=>c.hp<=0);
+    for(const c of dead){
+      say(`${c.def.name} is destroyed!`);
+      if(side==="foeBoard"){ G.score+=25; G.stats.kills++; }
+    }
+    G[side]=G[side].filter(c=>c.hp>0);
+  }
+}
+async function playCard(who,c){
+  const hand=who==="you"?G.hand:G.foeHand, board=who==="you"?G.board:G.foeBoard;
+  hand.splice(hand.indexOf(c),1);
+  if(who==="you"){ G.energy-=c.def.cost; G.stats.played++; } else G.foeEnergy-=c.def.cost;
+  sfx.play();
+  if(c.def.kind==="creature"){
+    c.ready=c.def.kw.includes("RUSH"); c.pop=true; board.push(c);
+    say(`${who==="you"?"You play":"Warden plays"} ${c.def.name} (${c.atk}/${c.hp}).`);
+    if(c.def.fx&&c.def.fx.draw){ draw(who,1); say(`${c.def.name} draws a card.`); }
+  }
+  render(); await sleep(260);
+}
+async function castSpell(who,c,targetUid){ /* targetUid null = enemy hero */
+  const hand=who==="you"?G.hand:G.foeHand;
+  hand.splice(hand.indexOf(c),1);
+  if(who==="you"){ G.energy-=c.def.cost; G.stats.played++; } else G.foeEnergy-=c.def.cost;
+  const fx=c.def.fx||{};
+  if(fx.heal){ if(who==="you"){ G.youLife=Math.min(30,G.youLife+fx.heal); floater($("youHero"),"+"+fx.heal,"#8dffb0"); }
+               else { G.foeLife=Math.min(30,G.foeLife+fx.heal); floater($("foeHero"),"+"+fx.heal,"#8dffb0"); }
+               say(`${c.def.name} restores ${fx.heal} life.`); sfx.heal(); }
+  if(fx.dmg){
+    sfx.hit();
+    if(targetUid===null){ damageHero(who==="you"?"foe":"you",fx.dmg,c.def.name); }
+    else{
+      const all=G.board.concat(G.foeBoard), t=all.find(x=>x.uid===targetUid);
+      if(t){ t.hp-=fx.dmg; floater(cardEl(t.uid),"-"+fx.dmg,"#ff8fa8");
+             say(`${c.def.name} blasts ${t.def.name} for ${fx.dmg}.`); killCheck(); }
+    }
+  }
+  render(); await sleep(300);
+}
+async function attack(who,attacker,targetUid){ /* targetUid null = enemy hero */
+  attacker.ready=false;
+  const el=cardEl(attacker.uid);
+  if(el){ el.style.setProperty("--ly",who==="you"?"-30px":"30px"); el.classList.add("lunge"); }
+  sfx.hit(); await sleep(330);
+  if(targetUid===null){
+    damageHero(who==="you"?"foe":"you",attacker.atk,attacker.def.name);
+  }else{
+    const all=G.board.concat(G.foeBoard), t=all.find(x=>x.uid===targetUid);
+    if(t){
+      const edge=BEATS[attacker.def.el]===t.def.el?1:0;
+      const dealt=attacker.atk+edge;
+      t.hp-=dealt; attacker.hp-=t.atk;
+      floater(cardEl(t.uid),"-"+dealt,"#ff8fa8");
+      floater(cardEl(attacker.uid),"-"+t.atk,"#ffb3c2");
+      say(`${attacker.def.name} hits ${t.def.name} for ${dealt}${edge?" (element edge +1!)":""} and takes ${t.atk} back.`);
+      const te=cardEl(t.uid); if(te) te.classList.add("shake");
+      killCheck();
+    }
+  }
+  render(); await sleep(300);
+}
+
+/* ================= player input ================= */
+async function clickHand(c){
+  if(G.screen!=="play"||G.turn!=="you"||G.busy) return;
+  if(c.def.cost>G.energy){ setHint(`Not enough energy — ${c.def.name} costs ${c.def.cost}, you have ${G.energy}.`); render(); return; }
+  if(c.def.kind==="creature"){
+    if(G.board.length>=5){ setHint("Your board is full (5 creatures)."); render(); return; }
+    G.selHand=G.selBoard=null; G.busy=true; await playCard("you",c); G.busy=false; setHint(""); render();
+  }else if(c.def.fx&&c.def.fx.dmg){
+    G.selHand=G.selHand===c.uid?null:c.uid; G.selBoard=null; setHint(""); render();
+  }else{
+    G.selHand=G.selBoard=null; G.busy=true; await castSpell("you",c,null); G.busy=false; setHint(""); render();
+  }
+}
+async function clickFoeCreature(c){
+  if(G.screen!=="play"||G.turn!=="you"||G.busy) return;
+  const spell=selSpell();
+  if(spell){ G.selHand=null; G.busy=true; await castSpell("you",spell,c.uid); G.busy=false; setHint(""); render(); return; }
+  if(G.selBoard===null) return;
+  if(guardsUp()&&!c.def.kw.includes("GUARD")){
+    setHint("A Guard blocks the way — you must attack the Guard first!"); render(); return;
+  }
+  const atk=G.board.find(x=>x.uid===G.selBoard); G.selBoard=null;
+  if(atk){ G.busy=true; await attack("you",atk,c.uid); G.busy=false; setHint(""); render(); }
+}
+async function clickFoeHero(){
+  if(G.screen!=="play"||G.turn!=="you"||G.busy) return;
+  const spell=selSpell();
+  if(spell){ G.selHand=null; G.busy=true; await castSpell("you",spell,null); G.busy=false; setHint(""); render(); return; }
+  if(G.selBoard===null) return;
+  if(guardsUp()){ setHint("A Guard blocks the way — destroy the Guard first!"); render(); return; }
+  const atk=G.board.find(x=>x.uid===G.selBoard); G.selBoard=null;
+  if(atk){ G.busy=true; await attack("you",atk,null); G.busy=false; setHint(""); render(); }
+}
+document.addEventListener("click",e=>{
+  const card=e.target.closest(".card");
+  if(card){
+    const uid=+card.dataset.uid;
+    const inHand=G.hand.find(c=>c.uid===uid);
+    if(inHand){ clickHand(inHand); return; }
+    const mine=G.board.find(c=>c.uid===uid);
+    if(mine){
+      if(G.screen==="play"&&G.turn==="you"&&!G.busy){
+        if(mine.ready&&mine.atk>0){ G.selBoard=G.selBoard===uid?null:uid; G.selHand=null; setHint(""); }
+        else setHint(`${mine.def.name} can't attack yet — it needs a turn to ready (Rush creatures attack at once).`);
+        render();
+      }
+      return;
+    }
+    const foe=G.foeBoard.find(c=>c.uid===uid);
+    if(foe){ clickFoeCreature(foe); return; }
+    return;
+  }
+  if(e.target.closest("#foeHero")) clickFoeHero();
+});
+$("endBtn").addEventListener("click",endTurn);
+$("newBtn").addEventListener("click",()=>{ newGame(); startDuel(); });
+$("helpBtn").addEventListener("click",showHelp);
+$("soundBtn").addEventListener("click",toggleSound);
+function toggleSound(){ muted=!muted; $("soundBtn").textContent=muted?"♪ Off":"♪ On"; }
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&G.screen!=="play"){ G.screen==="over"?(newGame(),startDuel()):startDuel(); return; }
+  if(e.key==="h"||e.key==="H"){ showHelp(); return; }
+  if(e.key==="m"||e.key==="M"){ toggleSound(); return; }
+  if(G.screen!=="play"||G.turn!=="you"||G.busy) return;
+  if(e.key===" "||e.key==="e"||e.key==="E"){ e.preventDefault(); endTurn(); }
+  else if(e.key==="Escape"){ G.selHand=G.selBoard=null; setHint(""); render(); }
+  else if(/^[1-9]$/.test(e.key)){ const c=G.hand[+e.key-1]; if(c) clickHand(c); }
+});
+
+/* ================= turn flow + Warden AI ================= */
+async function endTurn(){
+  if(G.screen!=="play"||G.turn!=="you"||G.busy) return;
+  G.selHand=G.selBoard=null; G.turn="ai"; G.busy=true; setHint(""); render();
+  banner("WARDEN'S TURN"); sfx.turn(); await sleep(650);
+  await aiTurn();
+  if(G.screen!=="play") return;
+  G.round++; G.turn="you"; G.busy=false;
+  G.maxEnergy=Math.min(10,G.maxEnergy+1); G.energy=G.maxEnergy;
+  G.board.forEach(c=>c.ready=true);
+  draw("you",1);
+  banner("YOUR TURN"); sfx.turn(); setHint(""); render();
+}
+async function aiTurn(){
+  G.foeMaxEnergy=Math.min(10,G.round); G.foeEnergy=G.foeMaxEnergy;
+  G.foeBoard.forEach(c=>c.ready=true);
+  draw("foe",1); render(); await sleep(500);
+  /* play cards: biggest affordable creature first, heal when hurt, burn removal */
+  let acted=true;
+  while(acted&&G.screen==="play"){
+    acted=false;
+    const hand=G.foeHand.slice().sort((a,b)=>b.def.cost-a.def.cost);
+    for(const c of hand){
+      if(c.def.cost>G.foeEnergy) continue;
+      if(c.def.kind==="creature"&&G.foeBoard.length<5){
+        await playCard("foe",c); acted=true; break;
+      }
+      if(c.def.kind==="spell"&&c.def.fx.heal&&G.foeLife<=20){
+        await castSpell("foe",c,null); acted=true; break;
+      }
+      if(c.def.kind==="spell"&&c.def.fx.dmg){
+        const kill=G.board.filter(t=>t.hp<=c.def.fx.dmg).sort((a,b)=>b.atk-a.atk)[0];
+        if(kill){ await castSpell("foe",c,kill.uid); acted=true; break; }
+        if(G.youLife<=c.def.fx.dmg){ await castSpell("foe",c,null); acted=true; break; }
+      }
+    }
+  }
+  /* attack: respect Guards, take good trades, otherwise go face */
+  for(const c of G.foeBoard.slice()){
+    if(G.screen!=="play") return;
+    if(!c.ready||c.atk<=0||!G.foeBoard.includes(c)) continue;
+    const myGuards=G.board.filter(t=>t.def.kw.includes("GUARD"));
+    let target=null;
+    if(myGuards.length){
+      target=myGuards.slice().sort((a,b)=>a.hp-b.hp)[0];
+    }else{
+      const edge=t=>BEATS[c.def.el]===t.def.el?1:0;
+      const good=G.board.filter(t=>t.hp<=c.atk+edge(t)&&t.atk<c.hp)
+                        .sort((a,b)=>b.atk-a.atk)[0];
+      const lethal=G.youLife<=G.foeBoard.filter(x=>x.ready).reduce((s,x)=>s+x.atk,0);
+      target=(!lethal&&good)?good:null;
+    }
+    await attack("foe",c,target?target.uid:null);
+    await sleep(220);
+  }
+  render();
+}
+
+/* ================= overlays ================= */
+function fanHTML(){
+  return ["phoenix","serpent","roc"].map(id=>cardHTML(inst(byId(id)),"hand")).join("");
+}
+function showTitle(){
+  G.screen="title";
+  $("overlay").classList.remove("hidden");
+  $("overlay").innerHTML=`<div class="panel">
+    <h1>EMBERFALL<br>DUEL</h1>
+    <div class="tag">⚔ An elemental card duel against the Ash Warden ♜</div>
+    <div class="fan">${fanHTML()}</div>
+    <div class="how">
+      <div>◆ Spend energy to play creatures &amp; spells from your hand.</div>
+      <div>⚔ Click a glowing creature, then its target. Guards must be attacked first.</div>
+      <div>▲ Element edge deals +1 — Ember&gt;Verdant&gt;Tide&gt;Ember, Storm&gt;Stone&gt;Storm.</div>
+    </div>
+    <button class="bigbtn" id="startBtn">▶ START DUEL</button>
+    <div class="tag" style="font-size:13px">30 life each · energy grows every round · first hero to fall loses</div>
+  </div>`;
+  $("startBtn").addEventListener("click",startDuel);
+  render();
+}
+function showHelp(){
+  const was=G.screen;
+  $("overlay").classList.remove("hidden");
+  $("overlay").innerHTML=`<div class="panel">
+    <h1 style="font-size:42px">HOW TO PLAY</h1>
+    <div class="how" style="flex-direction:column;align-items:center">
+      <div style="max-width:560px">🎴 <b>Play cards:</b> click a card in your hand (or press 1–7). The blue gem is its energy cost; energy refills and grows by 1 each round, up to 10. You draw 1 card per turn.</div>
+      <div style="max-width:560px">⚔ <b>Attack:</b> creatures ready the turn after they land (RUSH attacks at once). Click a glowing creature, then an enemy creature or the Warden. Both deal their ⚔ attack to each other's ♥ health.</div>
+      <div style="max-width:560px">🛡 <b>Guard</b> creatures must be attacked before anything else. <b>Element edge</b> (▲&gt;◆&gt;●&gt;▲, ✦&gt;⬟&gt;✦) adds +1 damage. Damage spells can target any creature or hero, even past a Guard.</div>
+      <div style="max-width:560px">🏆 Reduce the Ash Warden from 30 life to 0 before he does it to you. Score: 10 per damage to the Warden, 25 per creature destroyed, plus a victory bonus.</div>
+    </div>
+    <button class="bigbtn" id="closeHelp">✔ GOT IT</button>
+  </div>`;
+  $("closeHelp").addEventListener("click",()=>{
+    if(was==="title") showTitle();
+    else if(was==="over") showEnd();
+    else { $("overlay").classList.add("hidden"); render(); }
+  });
+}
+function showEnd(){
+  const win=G.winner==="you";
+  $("overlay").classList.remove("hidden");
+  $("overlay").innerHTML=`<div class="panel">
+    <h1 class="${win?"win":"loss"}">${win?"🏆 VICTORY!":"💀 DEFEAT"}</h1>
+    <div class="tag">${win?"The Ash Warden crumbles into cinders. The ember throne is yours!"
+                          :"Your embers gutter out… the Warden keeps his throne. Duel again?"}</div>
+    <div class="fan">${fanHTML()}</div>
+    <div class="finalstats">
+      <div><b>${G.score}</b><span>FINAL SCORE</span></div>
+      <div><b>${G.round}</b><span>ROUNDS</span></div>
+      <div><b>${G.stats.dealt}</b><span>DAMAGE DEALT</span></div>
+      <div><b>${G.stats.kills}</b><span>CREATURES SLAIN</span></div>
+      <div><b>${Math.max(0,G.youLife)} ♥</b><span>YOUR LIFE LEFT</span></div>
+    </div>
+    <button class="bigbtn" id="againBtn">↻ DUEL AGAIN</button>
+  </div>`;
+  $("againBtn").addEventListener("click",()=>{ newGame(); startDuel(); });
+  render();
+}
+function startDuel(){
+  if(G.screen==="over"||G.screen==="play") newGame();
+  G.screen="play"; G.turn="you"; G.energy=G.maxEnergy=1;
+  $("overlay").classList.add("hidden");
+  say("Round 1 — you draw first. Burn bright!");
+  setHint(""); banner("YOUR TURN"); sfx.turn(); render();
+}
+
+/* ================= ember particles ================= */
+(function embers(){
+  const cv=$("embers"),ctx=cv.getContext("2d"); let W,H,ps=[];
+  function size(){ W=cv.width=innerWidth; H=cv.height=innerHeight; }
+  size(); addEventListener("resize",size);
+  for(let i=0;i<(SHOT?36:70);i++) ps.push({x:Math.random(),y:Math.random(),r:.8+Math.random()*2.4,
+    s:.0006+Math.random()*.0016,drift:(Math.random()-.5)*.0004,hue:18+Math.random()*30});
+  (function tick(){
+    ctx.clearRect(0,0,W,H);
+    for(const p of ps){
+      p.y-=p.s; p.x+=p.drift+Math.sin(p.y*22)*.0003;
+      if(p.y<-.02){ p.y=1.02; p.x=Math.random(); }
+      ctx.beginPath(); ctx.arc(p.x*W,p.y*H,p.r,0,7);
+      ctx.fillStyle=`hsla(${p.hue},95%,62%,.55)`; ctx.fill();
+    }
+    if(!SHOT) requestAnimationFrame(tick);
+  })();
+})();
+
+/* ================= deterministic screenshot scenes (?shot=…) =================
+   Stages a real mid-duel position through the same state + renderer the game
+   uses, so screenshots show the actual table, cards, life and score. */
+function stageTable(){
+  newGame(); G.screen="play"; G.turn="you"; G.round=5; G.score=340;
+  G.youLife=24; G.foeLife=19; G.energy=6; G.maxEnergy=6; G.foeEnergy=2; G.foeMaxEnergy=5;
+  const mk=(id,hp,ready)=>{ const c=inst(byId(id)); if(hp)c.hp=hp; c.ready=!!ready; return c; };
+  G.foeBoard=[mk("knight",4),mk("drake",3),mk("wisp",1)];
+  G.board=[mk("cub",3,true),mk("caller",2,true),mk("runner",1,true)];
+  G.hand=["bolt","serpent","rain","imp","titan"].map(id=>inst(byId(id)));
+  G.foeHand=["golem","nova","sprite","oracle"].map(id=>inst(byId(id)));
+  G.deck=G.deck.slice(0,17); G.foeDeck=G.foeDeck.slice(0,15);
+  G.stats={dealt:11,kills:3,played:6};
+  G.selBoard=G.board[1].uid;
+  say("Wavecaller is ready — the Warden's Pebble Knight guards him.");
+  setHint("Wavecaller selected — attack the Guard, or play Ember Bolt past it!");
+}
+newGame();
+if(SHOT==="title"){ stageTable(); showTitle(); }
+else if(SHOT==="table"){ stageTable(); $("overlay").classList.add("hidden"); render(); }
+else if(SHOT==="win"){ stageTable(); G.foeLife=0; G.youLife=14; G.score=980; G.round=9;
+  G.stats={dealt:30,kills:7,played:13}; G.winner="you"; G.screen="over"; showEnd(); }
+else if(SHOT==="loss"){ stageTable(); G.youLife=0; G.foeLife=11; G.score=420; G.round=8;
+  G.stats={dealt:19,kills:4,played:11}; G.winner="foe"; G.screen="over"; showEnd(); }
+else showTitle();
+</script>
+</body>
+</html>
